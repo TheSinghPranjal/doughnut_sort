@@ -82,7 +82,7 @@ class AudioPlayersService implements AudioService {
       _music = music;
       setMusicEnabled(_settings().musicEnabled);
     } catch (e) {
-      debugPrint('Audio init failed: $e');
+      if (kDebugMode) debugPrint('Audio init failed: $e');
     }
   }
 

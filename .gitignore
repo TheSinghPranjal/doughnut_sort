@@ -43,3 +43,21 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# Signing & secrets - never commit (see android/.gitignore too)
+*.jks
+*.keystore
+*.p12
+*.pem
+*.key
+key.properties
+**/key.properties
+local.properties
+.env
+.env.*
+*.mobileprovision
+
+# Release artifacts / Dart obfuscation symbols
+/symbols/
+*.aab
+*.apk
