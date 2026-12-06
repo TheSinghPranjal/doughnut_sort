@@ -5,8 +5,9 @@ import 'package:flutter/material.dart';
 import '../../../../core/constants/app_colors.dart';
 
 /// Shared doughnut geometry, expressed as fractions of the square box (side
-/// `s`) the doughnut is drawn in. The doughnut is vertically centered in the
-/// box: face ellipse + side thickness.
+/// `s`) the doughnut is drawn in. The doughnut is a torus seen from above at
+/// an angle: a top face ellipse, and a rounded side that bulges out past the
+/// top face at mid-height. It is vertically centered in the box.
 class DoughnutGeometry {
   DoughnutGeometry(Size size) : s = size.shortestSide, cx = size.width / 2 {
     cy = size.height / 2 - thick / 2;
@@ -16,17 +17,29 @@ class DoughnutGeometry {
   final double cx;
   late final double cy;
 
+  /// Widest half-width (middle of the side).
   double get rx => s * 0.49;
   double get ry => s * 0.30;
+
+  /// Half-axes of the top (and bottom) face, smaller than the bulge.
+  double get rxTop => s * 0.455;
+  double get ryTop => ry * rxTop / rx;
   double get thick => s * 0.18;
   double get holeRx => s * 0.165;
   double get holeRy => s * 0.095;
 
-  /// Total drawn height ([ry]*2 + [thick]) as a fraction of [s].
+  /// Hole center, relative to the box center, as a fraction of [s]. Stands
+  /// use it to run their peg through the hole.
+  static const holeCenterDy = -0.078;
+
+  /// Total drawn height as a fraction of [s] (upper bound).
   static const heightFactor = 0.78;
 
-  Rect get topRect =>
-      Rect.fromCenter(center: Offset(cx, cy), width: rx * 2, height: ry * 2);
+  Rect get topRect => Rect.fromCenter(
+    center: Offset(cx, cy),
+    width: rxTop * 2,
+    height: ryTop * 2,
+  );
   Rect get bottomRect => topRect.shift(Offset(0, thick));
   Rect get holeRect => Rect.fromCenter(
     center: Offset(cx, cy + s * 0.012),
@@ -34,41 +47,65 @@ class DoughnutGeometry {
     height: holeRy * 2,
   );
 
-  Path get silhouette => Path()
-    ..addOval(topRect)
-    ..addOval(bottomRect)
-    ..addRect(Rect.fromLTRB(cx - rx, cy, cx + rx, cy + thick));
+  /// Ellipse of the side at height fraction [u] (0 = top face, 1 = bottom).
+  Rect sliceRect(double u) {
+    final b = math.sqrt((1 - math.pow(2 * u - 1, 2)).clamp(0.0, 1.0));
+    final r = rxTop + (rx - rxTop) * b;
+    return Rect.fromCenter(
+      center: Offset(cx, cy + thick * u),
+      width: r * 2,
+      height: r * 2 * ryTop / rxTop,
+    );
+  }
 
-  /// Icing: the whole top face plus a wavy drip over the front of the side.
+  /// Rounded (torus-like) outline: a stack of ellipses whose width follows a
+  /// semicircular profile.
+  Path get silhouette {
+    final p = Path();
+    const n = 16;
+    for (var i = 0; i <= n; i++) {
+      p.addOval(sliceRect(i / n));
+    }
+    return p;
+  }
+
+  double _dripY(double x, double f) {
+    final mid = sliceRect(0.3);
+    final nx = ((x - cx) / (mid.width / 2)).clamp(-1.0, 1.0);
+    final edgeY = mid.center.dy + mid.height / 2 * math.sqrt(1 - nx * nx);
+    final wave = 0.5 + 0.5 * math.sin(f * math.pi * 2 * 3.5 + 0.6);
+    return edgeY + thick * (0.06 + 0.32 * wave);
+  }
+
+  /// Icing: the top face, the rounded shoulder, and a wavy drip over the
+  /// front of the side.
   Path get icing {
     final left = cx - rx;
-    const steps = 48;
+    const steps = 56;
     final drip = Path()..moveTo(left, cy);
     for (var i = 0; i <= steps; i++) {
       final f = i / steps;
       final x = left + f * rx * 2;
-      final nx = ((x - cx) / rx).clamp(-1.0, 1.0);
-      final edgeY = cy + ry * math.sqrt(1 - nx * nx);
-      final wave = 0.5 + 0.5 * math.sin(f * math.pi * 2 * 3.5 + 0.6);
-      drip.lineTo(x, edgeY + thick * (0.32 + 0.30 * wave));
+      drip.lineTo(x, _dripY(x, f));
     }
     drip.lineTo(cx + rx, cy);
     drip.close();
-    return Path.combine(PathOperation.union, Path()..addOval(topRect), drip);
+    return Path.combine(
+      PathOperation.intersect,
+      silhouette,
+      Path.combine(PathOperation.union, Path()..addOval(topRect), drip),
+    );
   }
 
   /// Open path along the lower edge of the icing drip (for an outline).
   Path get dripEdge {
     final left = cx - rx;
-    const steps = 48;
+    const steps = 56;
     final p = Path();
     for (var i = 0; i <= steps; i++) {
       final f = i / steps;
       final x = left + f * rx * 2;
-      final nx = ((x - cx) / rx).clamp(-1.0, 1.0);
-      final edgeY = cy + ry * math.sqrt(1 - nx * nx);
-      final wave = 0.5 + 0.5 * math.sin(f * math.pi * 2 * 3.5 + 0.6);
-      final y = edgeY + thick * (0.32 + 0.30 * wave);
+      final y = _dripY(x, f);
       i == 0 ? p.moveTo(x, y) : p.lineTo(x, y);
     }
     return p;
@@ -151,7 +188,8 @@ class DoughnutPainter extends CustomPainter {
     canvas.save();
     canvas.clipPath(sil);
 
-    // Dough body (visible below the icing).
+    // Dough body (visible below the icing): lit in the middle of the
+    // bulge, darker towards the bottom and the left/right edges.
     final bounds = sil.getBounds();
     canvas.drawRect(
       bounds,
@@ -159,8 +197,39 @@ class DoughnutPainter extends CustomPainter {
         ..shader = LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [spec.dough, spec.doughShadow],
+          colors: [
+            spec.dough,
+            Color.lerp(spec.dough, Colors.white, 0.18)!,
+            spec.doughShadow,
+          ],
+          stops: const [0.0, 0.62, 1.0],
         ).createShader(bounds),
+    );
+    canvas.drawRect(
+      bounds,
+      Paint()
+        ..shader = const LinearGradient(
+          colors: [
+            Color(0x47000000),
+            Color(0x00000000),
+            Color(0x00000000),
+            Color(0x5C000000),
+          ],
+          stops: [0.0, 0.22, 0.7, 1.0],
+        ).createShader(bounds),
+    );
+    // Soft shine along the front of the dough bulge.
+    canvas.drawArc(
+      g.sliceRect(0.62).deflate(s * 0.03),
+      math.pi * 0.2,
+      math.pi * 0.45,
+      false,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = s * 0.035
+        ..strokeCap = StrokeCap.round
+        ..color = Colors.white.withValues(alpha: 0.28)
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, s * 0.015),
     );
 
     // Icing: lit from the upper left, darker towards the front/bottom.
@@ -170,28 +239,28 @@ class DoughnutPainter extends CustomPainter {
       icing,
       Paint()
         ..shader = RadialGradient(
-          center: const Alignment(-0.35, -0.7),
-          radius: 1.15,
+          center: const Alignment(-0.3, -0.55),
+          radius: 1.1,
           colors: [spec.highlight, spec.primary, spec.shadow],
-          stops: const [0.0, 0.5, 1.0],
+          stops: const [0.0, 0.48, 1.0],
         ).createShader(ib),
     );
 
-    // Outline of the drip edge + a soft shade just below it on the dough.
+    // Shade under the drip edge (icing casts onto the dough) + a crisp rim.
+    canvas.drawPath(
+      g.dripEdge.shift(Offset(0, s * 0.012)),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = s * 0.045
+        ..color = const Color(0x40000000)
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, s * 0.018),
+    );
     canvas.drawPath(
       g.dripEdge,
       Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = s * 0.05
-        ..color = const Color(0x33000000)
-        ..maskFilter = MaskFilter.blur(BlurStyle.normal, s * 0.02),
-    );
-    canvas.drawPath(
-      g.dripEdge.shift(Offset(0, -s * 0.004)),
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = s * 0.012
-        ..color = spec.shadow.withValues(alpha: 0.75),
+        ..strokeWidth = s * 0.014
+        ..color = spec.shadow.withValues(alpha: 0.8),
     );
 
     // Ambient occlusion along the bottom of the side.
@@ -201,71 +270,112 @@ class DoughnutPainter extends CustomPainter {
         ..shader = const LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [Color(0x00000000), Color(0x00000000), Color(0x40000000)],
-          stops: [0.0, 0.6, 1.0],
+          colors: [Color(0x00000000), Color(0x00000000), Color(0x55000000)],
+          stops: [0.0, 0.7, 1.0],
         ).createShader(bounds),
+    );
+    canvas.restore();
+
+    // Puffy icing: shade where the surface curves away (outer shoulder and
+    // around the hole), so the top reads as a rounded ring.
+    canvas.save();
+    canvas.clipPath(icing);
+    canvas.drawPath(
+      sil,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = s * 0.09
+        ..color = spec.shadow.withValues(alpha: 0.55)
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, s * 0.035),
+    );
+    canvas.drawOval(
+      g.holeRect.inflate(s * 0.02),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = s * 0.07
+        ..color = spec.shadow.withValues(alpha: 0.5)
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, s * 0.03),
     );
     canvas.restore();
 
     // Texture on the top face (not over the hole).
     final face = Path.combine(
       PathOperation.difference,
-      Path()..addOval(g.topRect),
-      Path()..addOval(g.holeRect),
+      Path()..addOval(g.topRect.inflate(s * 0.01)),
+      Path()..addOval(g.holeRect.inflate(s * 0.01)),
     );
     canvas.save();
     canvas.clipPath(face);
     _paintTexture(canvas, g);
     canvas.restore();
 
-    // Hole: dark inside wall with a lit lower lip.
+    // Hole: the far inner wall (icing curling in, then dough going down
+    // into shadow) and a lit near lip.
     final hole = g.holeRect;
     canvas.drawOval(
       hole,
       Paint()
-        ..shader = RadialGradient(
-          center: const Alignment(0, -0.5),
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
           colors: [
-            Color.lerp(spec.shadow, Colors.black, 0.65)!,
-            Color.lerp(spec.shadow, Colors.black, 0.35)!,
+            Color.lerp(spec.shadow, Colors.black, 0.25)!,
+            Color.lerp(spec.doughShadow, Colors.black, 0.45)!,
+            Color.lerp(spec.doughShadow, Colors.black, 0.75)!,
           ],
+          stops: const [0.0, 0.45, 1.0],
         ).createShader(hole),
     );
     canvas.drawArc(
       hole.deflate(s * 0.004),
-      0.25,
-      math.pi - 0.5,
+      0.2,
+      math.pi - 0.4,
       false,
       Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = s * 0.016
+        ..strokeWidth = s * 0.018
         ..strokeCap = StrokeCap.round
-        ..color = spec.highlight.withValues(alpha: 0.7),
+        ..color = spec.highlight.withValues(alpha: 0.75),
     );
     canvas.drawOval(
       hole,
       Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = s * 0.012
-        ..color = spec.shadow.withValues(alpha: 0.8),
+        ..strokeWidth = s * 0.01
+        ..color = spec.shadow.withValues(alpha: 0.85),
     );
 
-    // Glossy highlight on the upper-left of the icing.
+    // Glossy band along the upper-left of the ring, plus a sharp specular.
     canvas.save();
     canvas.clipPath(face);
-    final hl = Rect.fromCenter(
-      center: Offset(g.cx - g.rx * 0.45, g.cy - g.ry * 0.5),
-      width: g.rx * 0.9,
-      height: g.ry * 0.34,
+    final band = Rect.fromCenter(
+      center: Offset(g.cx, g.cy),
+      width: g.rxTop * 1.42,
+      height: g.ryTop * 1.42,
     );
-    canvas.translate(hl.center.dx, hl.center.dy);
-    canvas.rotate(-0.28);
-    canvas.translate(-hl.center.dx, -hl.center.dy);
-    canvas.drawOval(
-      hl,
+    canvas.drawArc(
+      band,
+      math.pi * 1.02,
+      math.pi * 0.5,
+      false,
       Paint()
-        ..color = Colors.white.withValues(alpha: 0.5)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = s * 0.07
+        ..strokeCap = StrokeCap.round
+        ..color = Colors.white.withValues(alpha: 0.45)
         ..maskFilter = MaskFilter.blur(BlurStyle.normal, s * 0.025),
+    );
+    canvas.drawArc(
+      band,
+      math.pi * 1.12,
+      math.pi * 0.22,
+      false,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = s * 0.022
+        ..strokeCap = StrokeCap.round
+        ..color = Colors.white.withValues(alpha: 0.8)
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, s * 0.006),
     );
     canvas.restore();
   }
@@ -274,18 +384,31 @@ class DoughnutPainter extends CustomPainter {
     final s = g.s;
     final rng = math.Random(spec.texture.index * 31 + 7);
     Offset ringPoint(double a, double k) =>
-        Offset(g.cx + math.cos(a) * g.rx * k, g.cy + math.sin(a) * g.ry * k);
+        Offset(g.cx + math.cos(a) * g.rxTop * k, g.cy + math.sin(a) * g.ryTop * k);
 
     void rod(Offset p, Color color, double len, double w) {
       canvas.save();
       canvas.translate(p.dx, p.dy);
       canvas.rotate(rng.nextDouble() * math.pi);
+      final r = RRect.fromRectAndRadius(
+        Rect.fromCenter(center: Offset.zero, width: len, height: w),
+        Radius.circular(w / 2),
+      );
+      canvas.drawRRect(
+        r.shift(Offset(0, w * 0.45)),
+        Paint()..color = const Color(0x38000000),
+      );
+      canvas.drawRRect(r, Paint()..color = color);
       canvas.drawRRect(
         RRect.fromRectAndRadius(
-          Rect.fromCenter(center: Offset.zero, width: len, height: w),
-          Radius.circular(w / 2),
+          Rect.fromCenter(
+            center: Offset(0, -w * 0.18),
+            width: len * 0.6,
+            height: w * 0.3,
+          ),
+          Radius.circular(w * 0.15),
         ),
-        Paint()..color = color,
+        Paint()..color = Colors.white.withValues(alpha: 0.55),
       );
       canvas.restore();
     }
@@ -300,8 +423,8 @@ class DoughnutPainter extends CustomPainter {
           canvas.drawOval(
             Rect.fromCenter(
               center: Offset(g.cx, g.cy),
-              width: g.rx * 2 * k,
-              height: g.ry * 2 * k,
+              width: g.rxTop * 2 * k,
+              height: g.ryTop * 2 * k,
             ),
             stripe,
           );
@@ -486,7 +609,7 @@ class MysteryDoughnutPainter extends CustomPainter {
     // Over the front (lower) part of the icing, clear of the hole.
     tp.paint(
       canvas,
-      Offset(g.cx - tp.width / 2, g.cy + g.ry * 0.62 - tp.height / 2),
+      Offset(g.cx - tp.width / 2, g.cy + g.ryTop * 0.62 - tp.height / 2),
     );
   }
 
