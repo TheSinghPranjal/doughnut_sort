@@ -169,8 +169,8 @@ class _TubeViewState extends State<TubeView> with TickerProviderStateMixin {
               final double? pegCutY = restingCount == 0
                   ? null
                   : l.slotCenterInColumn(restingCount - 1).dy -
-                        tubeRect.top -
-                        u * 0.078;
+                        tubeRect.top +
+                        u * DoughnutGeometry.holeCenterDy;
               final children = <Widget>[
                 Positioned.fromRect(
                   rect: tubeRect,
@@ -242,7 +242,10 @@ class _TubeViewState extends State<TubeView> with TickerProviderStateMixin {
                 Positioned.fromRect(
                   rect: tubeRect,
                   child: CustomPaint(
-                    painter: DoughnutStandFrontPainter(pegCutY: pegCutY),
+                    painter: DoughnutStandFrontPainter(
+                      pegCutY: pegCutY,
+                      doughnutSize: u,
+                    ),
                   ),
                 ),
               );
