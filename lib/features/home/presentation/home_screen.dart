@@ -69,9 +69,10 @@ class HomeScreen extends ConsumerWidget {
                       ),
                     ),
                     Expanded(
-                      child: Center(
+                      child: SizedBox(
+                        width: double.infinity,
                         child: FittedBox(
-                          fit: BoxFit.scaleDown,
+                          fit: BoxFit.contain,
                           child: const Padding(
                             padding: EdgeInsets.symmetric(
                               horizontal: 8,
