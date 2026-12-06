@@ -50,17 +50,25 @@ class _Stands extends StatelessWidget {
   const _Stands({required this.animation});
   final Animation<double> animation;
 
+  /// Bottom-to-top doughnuts per stand. The middle stand also has one
+  /// doughnut floating above its rod ([_floating]).
   static const _stands = [
-    [0, 1, 3],
-    [3, 4, 4, 1],
+    [0, 4, 3],
+    [3, 4, 4],
     [2, 0, 5],
   ];
+  static const _floating = 4;
   static const d = 96.0; // doughnut diameter
   static const standW = d * 1.18;
-  static const standH = d * 2.9;
+  static const standH = d * 2.6;
   static const gap = 10.0;
   static const _w = 3 * standW + 2 * gap;
   static const _h = standH + d * 1.0;
+  static const _step = d * 0.52;
+  static const _first = d * 0.07;
+
+  /// Top of doughnut [j]'s box, in stand coordinates.
+  static double _boxTop(int j) => standH - (_first + j * _step) - d;
 
   @override
   Widget build(BuildContext context) {
@@ -71,6 +79,8 @@ class _Stands extends StatelessWidget {
         animation: animation,
         builder: (context, _) {
           final t = Curves.easeInOut.transform(animation.value);
+          final floatTop =
+              _h - standH + _boxTop(_stands[1].length) - d * (0.62 + t * 0.2);
           return Stack(
             clipBehavior: Clip.none,
             children: [
@@ -86,31 +96,37 @@ class _Stands extends StatelessWidget {
                   child: DoughnutStandWidget(
                     width: standW,
                     height: standH,
+                    doughnutSize: d,
+                    pegCutY:
+                        _boxTop(_stands[i].length - 1) +
+                        d / 2 +
+                        d * DoughnutGeometry.holeCenterDy,
                     child: Stack(
                       clipBehavior: Clip.none,
                       children: [
                         for (var j = 0; j < _stands[i].length; j++)
                           Positioned(
                             left: (standW - d) / 2,
-                            bottom: d * 0.18 - d * 0.11 + j * d * 0.52,
-                            child: (i == 1 && j == _stands[i].length - 1)
-                                ? Transform.translate(
-                                    offset: Offset(0, -d * (0.75 + t * 0.2)),
-                                    child: DoughnutWidget(
-                                      colorId: _stands[i][j],
-                                      diameter: d,
-                                      glow: 0.7,
-                                    ),
-                                  )
-                                : DoughnutWidget(
-                                    colorId: _stands[i][j],
-                                    diameter: d,
-                                  ),
+                            top: _boxTop(j),
+                            child: DoughnutWidget(
+                              colorId: _stands[i][j],
+                              diameter: d,
+                            ),
                           ),
                       ],
                     ),
                   ),
                 ),
+              // Floating doughnut, drawn over the middle rod's tip.
+              Positioned(
+                left: standW + gap + (standW - d) / 2,
+                top: floatTop,
+                child: DoughnutWidget(
+                  colorId: _floating,
+                  diameter: d,
+                  glow: 0.7,
+                ),
+              ),
             ],
           );
         },
@@ -221,7 +237,7 @@ class _TitleBanner extends StatelessWidget {
                     style: TextStyle(
                       color: Colors.white,
                       fontSize: 50,
-                      shadows: _outline(const Color(0xFFE23A7E), 3),
+                      shadows: _outline(const Color(0xFF7E1F6C), 4.5),
                     ),
                   ),
                   const TextSpan(text: '\n'),
@@ -230,7 +246,7 @@ class _TitleBanner extends StatelessWidget {
                     style: TextStyle(
                       color: const Color(0xFFFFD21C),
                       fontSize: 58,
-                      shadows: _outline(const Color(0xFFD1431B), 3.2),
+                      shadows: _outline(const Color(0xFFC2410F), 4),
                     ),
                   ),
                 ],
