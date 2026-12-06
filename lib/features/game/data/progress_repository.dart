@@ -9,6 +9,7 @@ class ProgressController extends Notifier<GameProgress> {
 
   LocalStorageService get _storage => ref.read(localStorageProvider);
 
+
   @override
   GameProgress build() {
     final j = ref
