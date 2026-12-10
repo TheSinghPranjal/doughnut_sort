@@ -11,6 +11,7 @@ class ProgressController extends Notifier<GameProgress> {
 
 
 
+
   @override
   GameProgress build() {
     final j = ref
