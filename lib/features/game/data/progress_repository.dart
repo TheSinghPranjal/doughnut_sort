@@ -35,6 +35,7 @@ class ProgressController extends Notifier<GameProgress> {
       _save(service.completeTutorial(state, key));
 }
 
+
 final progressProvider = NotifierProvider<ProgressController, GameProgress>(
   ProgressController.new,
 );
