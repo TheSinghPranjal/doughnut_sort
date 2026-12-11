@@ -165,7 +165,16 @@ class _TubeViewState extends State<TubeView> with TickerProviderStateMixin {
               final topLifted = liftT > 0 && balls.isNotEmpty;
               // Peg stub drawn in front: down to the hole of the top doughnut
               // that is still on the stand.
-              final restingCount = topLifted ? balls.length - 1 : balls.length;
+              // Balls still in flight towards this tube are not on the peg
+              // yet: don't cut the peg (and draw its hole shading) for them.
+              final landedCount = balls
+                  .where(
+                    (b) =>
+                        b.id != widget.hiddenBallId &&
+                        !widget.hiddenBallIds.contains(b.id),
+                  )
+                  .length;
+              final restingCount = topLifted ? landedCount - 1 : landedCount;
               final double? pegCutY = restingCount == 0
                   ? null
                   : l.slotCenterInColumn(restingCount - 1).dy -
