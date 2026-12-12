@@ -36,6 +36,7 @@ class ProgressController extends Notifier<GameProgress> {
 }
 
 
+
 final progressProvider = NotifierProvider<ProgressController, GameProgress>(
   ProgressController.new,
 );
