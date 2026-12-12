@@ -28,6 +28,7 @@ class ProgressController extends Notifier<GameProgress> {
   Future<void> completeLevel(int levelId, int stars) =>
       _save(service.completeLevel(state, levelId, stars));
 
+
   Future<void> markPlayed(int levelId) =>
       _save(service.markPlayed(state, levelId));
 
