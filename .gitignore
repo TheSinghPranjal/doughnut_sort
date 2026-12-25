@@ -52,6 +52,8 @@ app.*.map.json
 *.key
 key.properties
 **/key.properties
+android/key.properties
+android/app/keystore/
 local.properties
 .env
 .env.*
